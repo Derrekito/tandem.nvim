@@ -2,8 +2,7 @@
 ---
 --- Each request starts a thread that stays with its code: the latest answer appears
 --- below it, and asking again on those lines continues the conversation. All of it is in
---- a buffer that can be opened in a split. A thread lives for as long as either place
---- shows it.
+--- a buffer that can be opened in a split, and then it is shown there instead.
 local conversation = require("tandem.core.conversation")
 local request = require("tandem.core.request")
 local anchor = require("tandem.surfaces.anchor")
@@ -30,10 +29,9 @@ You are working inside the user's Neovim, on the code at their cursor.
 - If the request is a question, answer it and change nothing. The user can reply, for example to have you do it.
 - Your final message is shown in a narrow column under the code. Answer first, briefly, in Markdown without headings. Put code in fenced blocks and always label the fence with the language, such as ```make, ```ini or ```bash; use ```text for anything else. After a change, one or two sentences are enough; if any part of the request was not done, say which and why.]]
 
--- thread = { anchor, conversation, split, input, hidden }
+-- thread = { anchor, conversation, split, input }
 -- split: the whole conversation, in a window or not.
 -- input: where you type below the split, once you have asked for it.
--- hidden: only its split shows it.
 local threads = {}
 local compose_key, chat_key
 
@@ -50,7 +48,7 @@ end
 local function thread_at(bufnr, line)
   for i = #threads, 1, -1 do
     local first, last = threads[i].anchor:lines()
-    if threads[i].anchor.bufnr == bufnr and not threads[i].hidden and first and line >= first and line <= last then
+    if threads[i].anchor.bufnr == bufnr and first and line >= first and line <= last then
       return threads[i]
     end
   end
@@ -102,22 +100,15 @@ local function dismiss(thread)
   M._sync_keys()
 end
 
---- Take the answer away from under the code; that ends it unless a split shows it.
-local function put_away(thread)
-  if thread.split and thread.split:window() then
-    thread.hidden = true
-    thread.anchor:below(nil)
-    M._sync_keys()
-  else
-    dismiss(thread)
-  end
-end
-
 local function draw_below(thread)
   local turn = thread.conversation:latest() or { state = "done", request = "", text = "" }
   local bufnr = thread.anchor.bufnr
-  if thread.hidden or not vim.api.nvim_buf_is_loaded(bufnr) then
+  if not thread.anchor:lines() then
     return
+  end
+  if thread.split and thread.split:window() then -- it can be read there
+    turn.drawn = nil
+    return thread.anchor:below(nil)
   end
   -- While you type, text growing below would keep pushing your code around.
   if turn.state == "running" and vim.api.nvim_get_mode().mode:sub(1, 1) == "i" then
@@ -154,9 +145,7 @@ local function ensure_split(thread)
       draw_below(thread)
     end, function()
       hide_input(thread)
-      if thread.hidden then
-        dismiss(thread)
-      end
+      draw_below(thread)
     end)
     draw(thread)
   end
@@ -165,6 +154,7 @@ end
 local function open_split(thread)
   ensure_split(thread)
   thread.split:open((compose_key and key_name(compose_key) .. " reply · " or "") .. "what you delete here, the agent forgets")
+  draw_below(thread)
 end
 
 -- The agent -------------------------------------------------------------------
@@ -209,7 +199,6 @@ local function submit(thread, text)
   if thread.split then
     thread.split:sync()
   end
-  thread.hidden = false
   local is_new = thread.conversation:say(text, function(words, version, earlier)
     local first, last = thread.anchor:lines()
     return request.build(words, version, {
@@ -406,6 +395,10 @@ function M._sync_keys()
     end, { buffer = bufnr, nowait = true, desc = "Tandem: answer on this line" })
   end
   borrow("<CR>", function(current)
+    local shown = current.split and current.split:window()
+    if shown then
+      return vim.api.nvim_set_current_win(shown)
+    end
     reply.enter(bufnr, select(2, current.anchor:lines()), current.conversation.turns, {
       reply = { "r", compose_key },
       hint = key_name(compose_key or "r") .. " reply",
@@ -419,7 +412,7 @@ function M._sync_keys()
         open_input(current)
       end,
       on_quit = function()
-        put_away(current)
+        dismiss(current)
       end,
     })
   end)

@@ -106,6 +106,9 @@ function Split:show(turns, running, status)
   vim.bo[buf].modifiable = not running
   self._tick = vim.api.nvim_buf_get_changedtick(buf)
 
+  if not status and #turns > 0 and turns[#turns].state == "stopped" then
+    status = "  stopped"
+  end
   local row = self:_last(transcript.AGENT)
   if status and row then
     self._status = vim.api.nvim_buf_set_extmark(buf, ns, row - 1, 0, {

@@ -25,7 +25,7 @@ y                 → Copy as usual
 c                 → Copy the whole code block
 s                 → Open the conversation in a split (<M-c>: and type there)
 <Esc>             → Leave; the answer stays
-:q                → Remove the answer, and its conversation unless a split shows it
+:q                → Remove the answer and its conversation
 
 ## In the split @ai
 n/v/i: <M-c>      → Type below it; again to hide that {map:Tandem: chat about this buffer}

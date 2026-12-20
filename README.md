@@ -50,9 +50,10 @@ change, then Enter.
 ### Answers
 
 Only the latest answer is shown below the code; a reply replaces it. The whole
-conversation, your questions included, is kept in a buffer. To go back to it, or to go on
-there, press Enter on the answered line and then `s` for the conversation in a split, or
-`Alt+c` for the split with a place to type below it.
+conversation, your questions included, is kept in a buffer. To go back to it, press Enter
+on the answered line and then `s` for the conversation in a split, or `Alt+c` for the
+split with a place to type below it. While it is open, the answer is shown there and not
+below the code; close it and the answer is back.
 
 On an answered line, press Enter to step into the answer. In there:
 
@@ -63,7 +64,7 @@ On an answered line, press Enter to step into the answer. In there:
 | `s` | Open the conversation in a split |
 | `Alt+c` | The same, with a place to type below it |
 | Esc | Leave; the answer stays |
-| `:q` | Remove the answer, and the conversation unless a split shows it |
+| `:q` | Remove the answer and its conversation |
 
 Answers are never saved in your file.
 
