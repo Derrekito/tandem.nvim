@@ -10,7 +10,19 @@ local instructions = require("tandem.util.instructions")
 local M = { cmd = "opencode", read_only = true }
 
 -- Each by its full name: a server called tandem_x would also match tandem_*.
-M.OUR_TOOLS = { "tandem_read_buffer", "tandem_open_file", "tandem_edit_buffer" }
+M.OUR_TOOLS = {
+  "tandem_read_buffer",
+  "tandem_open_file",
+  "tandem_edit_buffer",
+  "tandem_search_project",
+  "tandem_look_around",
+  "tandem_show_place",
+  "tandem_list_places",
+  "tandem_bookmark",
+  "tandem_close_window",
+  "tandem_go_back",
+  "tandem_propose_command",
+}
 
 local function rule(action, resource, effect)
   return { action = action, resource = resource, effect = effect }

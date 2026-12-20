@@ -31,8 +31,8 @@ M.SETTINGS = {
 
 local ABOUT = [[
 The project is in %s, not in your working directory. Use absolute paths.
-You can read files, but not list folders, search files, run commands, write files or open web pages. Subagents cannot either, so do not start any.
-The tools of the tandem MCP server do work, also for changing files.
+You can read files, and find them with search_project of the tandem MCP server. You cannot list folders, run commands, write files or open web pages. Subagents cannot either, so do not start any.
+Its other tools work too, also for changing files.
 ]]
 
 local count = 0

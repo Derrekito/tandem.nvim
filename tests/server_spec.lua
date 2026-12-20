@@ -46,7 +46,16 @@ describe("editor tools over HTTP", function()
     local names = vim.tbl_map(function(tool)
       return tool.name
     end, list.result.tools)
-    assert.same({ "read_buffer", "open_file", "edit_buffer" }, names)
+    assert.same({ "read_buffer", "open_file", "edit_buffer", "search_project" }, names)
+    local _, reply = post('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"propose_command"}}')
+    assert.matches("unknown tool", reply.error.message)
+  end)
+
+  it("has told opencode the names of all tools", function()
+    local names = vim.tbl_map(function(tool)
+      return "tandem_" .. tool.name
+    end, require("tandem.editor.tools"))
+    assert.same(names, require("tandem.backends.acp.opencode").OUR_TOOLS)
   end)
 
   it("reads unsaved text, then edits it", function()
@@ -192,6 +201,57 @@ describe("editor tools over HTTP", function()
       assert.is_false(failed)
       vim.api.nvim_buf_delete(mine, { force = true })
     end)
+
+    for _, has_ripgrep in ipairs({ true, false }) do
+      it("searches the project with " .. (has_ripgrep and "ripgrep" or "git"), function()
+        local executable = vim.fn.executable
+        if has_ripgrep and executable("rg") == 0 then
+          return
+        end
+        vim.fn.executable = function(name)
+          return name == "rg" and not has_ripgrep and 0 or executable(name)
+        end
+        vim.fn.delete(root .. "/.git", "rf")
+        vim.system({ "git", "init", "-q", root }):wait()
+        write("a.lua", "local function login()\nend\n")
+        write("sub/deep/b.lua", "login()\n")
+        write("sub/c.txt", "login here\n")
+        write(".env", "login=1\n")
+        write("sub/.env.local", "login=1\n")
+        write(".gitignore", "ignored\n")
+        write("ignored", "login\n")
+        local function search(args)
+          local text, failed = call("search_project", args)
+          assert.is_false(failed, text)
+          local found = vim.split(text, "\n")
+          assert.equals(("In %s:"):format(args.path and root .. "/" .. args.path or root), table.remove(found, 1))
+          table.sort(found)
+          return found
+        end
+        local ok, err = pcall(function()
+          assert.same(
+            { "a.lua:1:local function login()", "sub/c.txt:1:login here", "sub/deep/b.lua:1:login()" },
+            search({ pattern = "login" })
+          )
+          assert.same({ "sub/deep/b.lua:1:login()" }, search({ pattern = "login", glob = "sub/**/*.lua" }))
+          assert.same({ "a.lua", "sub/deep/b.lua" }, search({ glob = "*.lua" }))
+          assert.same({ root .. "/sub/c.txt:1:login here" }, search({ pattern = "login h", path = "sub" }))
+          assert.matches("^Nothing found", (call("search_project", { pattern = "nowhere" })))
+          assert.matches("^Nothing found", (call("search_project", { glob = ".env*" })))
+          assert.matches("^Nothing found", (call("search_project", { pattern = "--files" })))
+          local text, failed = call("search_project", { pattern = "x", path = "/etc" })
+          assert.is_true(failed)
+          assert.matches("outside the project", text)
+          text, failed = call("search_project", { pattern = "(" })
+          assert.is_true(failed)
+          assert.matches("the search failed", text)
+          write("many.txt", ("login\n"):rep(500))
+          assert.matches("the first 200:", (call("search_project", { pattern = "login" })))
+        end)
+        vim.fn.executable = executable
+        assert(ok, err)
+      end)
+    end
 
     it("does not open what another program is editing", function()
       local path = write("busy.txt", "x\n")

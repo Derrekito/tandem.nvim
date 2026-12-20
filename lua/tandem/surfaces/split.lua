@@ -164,6 +164,17 @@ function Split:follow(running)
   end
 end
 
+--- Have the end of the text `rows` above the bottom of its window, for what will cover that.
+function Split:lift(rows)
+  local win = self:window()
+  if win then
+    vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(self.bufnr), 0 })
+    vim.api.nvim_win_call(win, function()
+      vim.cmd(("normal! zb%d\5"):format(rows))
+    end)
+  end
+end
+
 function Split:set_hint(hint)
   local win = self:window()
   if win then

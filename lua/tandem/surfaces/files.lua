@@ -14,14 +14,72 @@ local function notify(message, level)
   vim.notify(message, level, { title = "tandem" })
 end
 
---- Puts a file in harpoon's list, if you have harpoon 2. Not having it is fine.
-local function harpoon(bufnr)
+local function name_of(bufnr)
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  return name ~= "" and vim.fn.fnamemodify(name, ":~:.") or "[unnamed]"
+end
+
+--- Harpoon's list, if you have harpoon 2.
+local function harpoon_list()
   local ok, plugin = pcall(require, "harpoon")
   if ok and type(plugin) == "table" and plugin.list then
+    return plugin:list()
+  end
+end
+
+--- Puts a file in harpoon's list. Not having harpoon is fine.
+local function harpoon(bufnr)
+  local list = harpoon_list()
+  if list then
     vim.api.nvim_buf_call(bufnr, function()
-      plugin:list():add()
+      list:add()
     end)
   end
+end
+
+--- The names in harpoon's list, or nil if that is not what you use.
+function M.bookmarks()
+  local list = bookmark == harpoon and harpoon_list()
+  if not list then
+    return nil
+  end
+  local names = {}
+  for i = 1, list:length() do
+    local item = list:get(i)
+    if item then
+      names[#names + 1] = item.value
+    end
+  end
+  return names
+end
+
+--- Add a file to your bookmarks, or with action "remove" take it out. Returns what
+--- happened, or nil and why not.
+function M.bookmark(bufnr, action)
+  local name = name_of(bufnr)
+  local before = M.bookmarks()
+  if not before then
+    if action ~= "add" or not bookmark or bookmark == harpoon then
+      return nil, "the user has no harpoon list"
+    end
+    local ok, err = pcall(bookmark, bufnr)
+    if not ok then
+      return nil, tostring(err)
+    end
+    return "Bookmarked " .. name
+  end
+  if action == "add" then
+    harpoon(bufnr)
+  else
+    vim.api.nvim_buf_call(bufnr, function()
+      harpoon_list():remove()
+    end)
+  end
+  local changed = #M.bookmarks() ~= #before
+  if action == "add" then
+    return name .. (changed and " is now in the harpoon list" or " was already in the harpoon list")
+  end
+  return name .. (changed and " is no longer in the harpoon list" or " was not in the harpoon list")
 end
 
 local function to_front(bufnr)
@@ -33,11 +91,6 @@ end
 
 local function is_known(bufnr)
   return vim.list_contains(opened, bufnr)
-end
-
-local function name_of(bufnr)
-  local name = vim.api.nvim_buf_get_name(bufnr)
-  return name ~= "" and vim.fn.fnamemodify(name, ":~:.") or "[unnamed]"
 end
 
 --- The agent opened `bufnr` while working on `origin`.

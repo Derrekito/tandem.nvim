@@ -45,27 +45,25 @@ local function take_request(buffer)
   return request, buffer:sub(head_end + length + 1)
 end
 
---- Returns the status and an optional body.
-local function respond(request)
+--- Calls answer(status, body), at once or later; not every answer has a body.
+local function respond(request, answer)
   if request.refuse then
-    return request.refuse
+    return answer(request.refuse)
   end
   local workspace = workspaces[(request.headers.authorization or ""):match("^Bearer (%x+)$") or ""]
   if not workspace then
-    return 401
+    return answer(401)
   end
   if request.method ~= "POST" then
-    return 405
+    return answer(405)
   end
   local ok, message = pcall(vim.json.decode, request.body, { luanil = { object = true, array = true } })
   if not ok or type(message) ~= "table" then
-    return 400
+    return answer(400)
   end
-  local reply = mcp.handle(workspace, message)
-  if not reply then
-    return 202
-  end
-  return 200, vim.json.encode(reply)
+  mcp.handle(workspace, message, function(reply)
+    answer(reply and 200 or 202, reply and vim.json.encode(reply))
+  end)
 end
 
 local function serve_client(client)
@@ -90,13 +88,17 @@ local function serve_client(client)
         if client:is_closing() then
           return
         end
-        local status, body = respond(request)
-        client:write(("HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s"):format(
-          status,
-          REASONS[status],
-          #(body or ""),
-          body or ""
-        ))
+        respond(request, function(status, body)
+          if client:is_closing() then
+            return
+          end
+          client:write(("HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s"):format(
+            status,
+            REASONS[status],
+            #(body or ""),
+            body or ""
+          ))
+        end)
         if request.refuse then
           client:shutdown(hang_up)
         end

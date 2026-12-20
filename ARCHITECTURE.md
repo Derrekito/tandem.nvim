@@ -78,13 +78,25 @@ in a project whose config tries to allow it. A harness that fails that is not of
 
 `editor/` serves a workspace over MCP: HTTP on localhost, one listener per nvim,
 one random token per task. Any MCP-capable harness gets the same tools, and no
-extra process is needed. They are `read_buffer`,
-`open_file` and `edit_buffer`.
+extra process is needed. They are `read_buffer`, `open_file`, `edit_buffer` and
+`search_project`.
+
+A workspace can have a `drive`: functions that act on your windows, given to it by a
+surface. Only then does its agent get the tools that use them: `look_around`,
+`show_place`, `list_places`, `bookmark`, `close_window`, `go_back` and `propose_command`.
+The chat has one (`surfaces/drive.lua`); compose does not.
+
+`propose_command` returns at once. The chat asks you when the agent has finished
+(`surfaces/command.lua`), and what came of it goes to the agent as your next message. So
+no call is left waiting for you, which a harness might time out.
 
 ## Safety
 
 - The agent never gets the raw Neovim socket; that would allow anything.
-- Limits are enforced in code, not in prompts. A compose task can read the
+- There is no tool that runs a command. The agent can only suggest one, and the chat runs
+  it after you have seen all of it and typed yes. Text that is too long to check, or has
+  characters that do not show, is refused.
+- Limits are enforced in code, not in prompts. An agent can read the
   project but has no shell and cannot write files. It can edit the buffer you asked
   from, and open other files of the project to edit those (`core/project.lua` says
   which). You do the saving.

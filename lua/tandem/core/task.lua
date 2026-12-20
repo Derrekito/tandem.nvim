@@ -82,12 +82,19 @@ end
 ---   on_event      receives session events
 ---   on_open       receives (bufnr) of another file it opens
 ---   on_edit       receives (bufnr, ranges)
---- The agent can read the project but not run commands or write files.
+---   drive         what it may do to your windows; default: nothing
+--- The agent can read the project but not run commands or write files itself.
 --- Returns nil and an error if it cannot be started.
 function M.new(spec)
   local self = setmetatable({}, Task)
   local cwd = spec.cwd or vim.fn.getcwd()
-  self.workspace = workspace.new({ buffer = spec.buffer, cwd = cwd, on_open = spec.on_open, on_edit = spec.on_edit })
+  self.workspace = workspace.new({
+    buffer = spec.buffer,
+    cwd = cwd,
+    on_open = spec.on_open,
+    on_edit = spec.on_edit,
+    drive = spec.drive,
+  })
   self._tools = deps.serve(self.workspace)
   local session, err = deps.open(M.harness(), {
     cwd = cwd,

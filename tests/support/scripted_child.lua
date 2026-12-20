@@ -3,6 +3,7 @@
 --   edit <json list of edits>   applies them in one call
 --   each <json list of edits>   one call per edit, always against v1
 --   other [path, edit...]       opens that file and applies the edits to it
+--   use [name, args...]         calls those tools, one after another; results: _G.results
 --   hold                        runs until stopped
 --   die                         the agent crashes
 --   anything else               streams "answer N to: <request>"
@@ -70,6 +71,26 @@ local function open(opts, emit)
           use("edit_buffer", { version = version, edits = edits }, function()
             done("did it")
           end)
+        end)
+      elseif verb == "use" then
+        local calls = vim.json.decode(list)
+        _G.results = {}
+        local function step()
+          local name = table.remove(calls, 1)
+          if not name then
+            return done("used them")
+          end
+          use(name, table.remove(calls, 1), function(answer)
+            local result = vim.json.decode(answer.stdout).result
+            table.insert(_G.results, (result.isError and "refused: " or "") .. result.content[1].text)
+            step()
+          end)
+        end
+        vim.schedule(function()
+          vim.wait(5000, function() -- the test holds it until it has typed something
+            return not _G.gate_use
+          end, 2)
+          step()
         end)
       elseif verb then
         local edits = vim.json.decode(list)

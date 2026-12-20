@@ -46,7 +46,26 @@ local function roots(bufnr, cwd)
   end, found)
 end
 
-local function is_private(name)
+--- The folder `path` inside one of those projects, or the project itself; or nil and why not.
+function M.folder(path, bufnr, cwd)
+  local found = roots(bufnr, cwd)
+  if path == nil or path == "" then
+    return found[#found], "there is no project here"
+  end
+  local real, err = locate(path, cwd)
+  if not real then
+    return nil, err
+  end
+  for _, root in ipairs(found) do
+    if vim.fs.relpath(root, real) then
+      return real
+    end
+  end
+  return nil, path .. " is outside the project"
+end
+
+--- Whether a file of that name may hold secrets.
+function M.is_private(name)
   return name == ".env" or name:match("^%.env%.") and name ~= ".env.example"
 end
 
@@ -74,7 +93,7 @@ function M.resolve(path, bufnr, cwd)
     return nil, path .. " is outside the project; the user can open it themselves"
   elseif vim.list_contains(vim.split(real, "/"), ".git") then
     return nil, "files in .git are off limits"
-  elseif is_private(vim.fs.basename(real)) then
+  elseif M.is_private(vim.fs.basename(real)) then
     return nil, path .. " may hold secrets; the user can open it themselves"
   end
   local stat = vim.uv.fs_stat(real)

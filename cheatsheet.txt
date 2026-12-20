@@ -14,6 +14,9 @@ n/v/i: <M-c>      → Open the chat, or go to it; from the chat, hide it {map:Ta
 <C-j>             → New line
 <Esc><Esc>        → Back to the document
 n: u              → In the document: undo what the last message changed
+y<CR>             → Run the command it suggests (n, or anything else: do not)
+n/v/i: <M-s>      → Stop the agent, or the command that is running {map:Tandem: stop}
+Ask it to find code and open it here, in a split or a tab, to list places, or to go back
 Delete or rewrite what was said above the input, and the agent forgets it
 
 ## On an answered line @ai

@@ -88,13 +88,10 @@ function M.build(request, version, focus, earlier)
   return table.concat(parts, "\n\n")
 end
 
---- For a message in a chat about a whole document. `seen` is the version the agent was
---- shown last, so that it is told what changed rather than everything again.
---- focus: { line, column, top, bottom }, the cursor and the lines on screen.
-function M.chat(message, version, seen, focus, earlier)
-  local parts, add = paragraphs(message)
-  add("Earlier in this conversation:", earlier_turns(earlier))
-  parts[#parts + 1] = "Document: " .. describe(version)
+--- A whole file and where the user is in it: what changed since `seen`, if the agent was
+--- shown it before, rather than everything again.
+local function show_file(parts, add, heading, version, seen, focus)
+  parts[#parts + 1] = heading .. describe(version)
   parts[#parts + 1] = ("Cursor: line %d, column %d. On screen: lines %d-%d"):format(
     focus.line,
     focus.column,
@@ -104,11 +101,10 @@ function M.chat(message, version, seen, focus, earlier)
   add("Diagnostics the user sees at the cursor:", diagnostic_lines(version.bufnr, function(line)
     return line == focus.line
   end))
-  add("Also open with unsaved changes (use read_buffer):", other_modified_buffers(version.bufnr))
 
   if seen and vim.deep_equal(seen.lines, version.lines) then
     parts[#parts + 1] = ("It has not changed since version %s."):format(seen.id)
-    return table.concat(parts, "\n\n")
+    return
   end
   if seen then
     local function join(lines)
@@ -117,10 +113,24 @@ function M.chat(message, version, seen, focus, earlier)
     local diff = vim.text.diff(join(seen.lines), join(version.lines), { ctxlen = 2 })
     if #diff < math.max(#join(version.lines), SMALL_DIFF) then
       add(("Changed since version %s, your own edits included (read_buffer gives line numbers):"):format(seen.id), { diff })
-      return table.concat(parts, "\n\n")
+      return
     end
   end
   add(excerpt(version, focus.line, focus.line))
+end
+
+--- For a message in a chat about a document, or about the project it is in.
+--- document, at   { version, seen, focus }: seen is the version the agent was shown last, if
+---                any, and focus { line, column, top, bottom } the cursor and the lines on
+---                screen. `at` is the file the user is in, if that is another one
+function M.chat(message, document, at, earlier)
+  local parts, add = paragraphs(message)
+  add("Earlier in this conversation:", earlier_turns(earlier))
+  show_file(parts, add, "Document: ", document.version, document.seen, document.focus)
+  if at then
+    show_file(parts, add, "The user is now in another file, which is what \"this file\" and \"here\" mean: ", at.version, at.seen, at.focus)
+  end
+  add("Also open with unsaved changes (use read_buffer):", other_modified_buffers(document.version.bufnr))
   return table.concat(parts, "\n\n")
 end
 

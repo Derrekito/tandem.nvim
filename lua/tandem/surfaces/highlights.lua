@@ -5,6 +5,7 @@ function M.set()
   for name, link in pairs({
     TandemStatus = "DiagnosticInfo",
     TandemChanged = "DiffAdd",
+    TandemShown = "Visual",
     TandemBorder = "FloatBorder",
     TandemRequest = "Title",
     TandemReply = "Normal",

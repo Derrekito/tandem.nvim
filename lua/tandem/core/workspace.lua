@@ -15,12 +15,14 @@ local M = {}
 --- spec.cwd        where the agent works, which its relative paths start from; default: nvim's
 --- spec.on_open    called with (bufnr) when the agent opens another
 --- spec.on_edit    called with (bufnr, ranges) after each edit; ranges are { from, to }
+--- spec.drive      what the agent may do to your windows, if anything: see surfaces/drive.lua
 function M.new(spec)
   return setmetatable({
     _buffer = spec.buffer,
     _cwd = spec.cwd or vim.fn.getcwd(),
     _on_open = spec.on_open or function() end,
     _on_edit = spec.on_edit or function() end,
+    drive = spec.drive,
     _may_edit = { [spec.buffer] = true },
     _versions = {},
     _ticks = {}, -- by buffer: changedtick right after our last edit
@@ -82,8 +84,8 @@ function Workspace:read(path)
   return self:snapshot(bufnr)
 end
 
---- Load a file that no buffer shows, without a window. Returns the buffer, or nil and why not.
-local function load(path)
+--- Returns the buffer, or nil and why not.
+local function load_buffer(path)
   local existed = vim.fn.bufexists(path) == 1
   local bufnr = vim.fn.bufadd(path)
   local ok, err = pcall(function()
@@ -100,9 +102,9 @@ local function load(path)
   return bufnr
 end
 
---- Open a file of the project, so that it may be edited. Nothing is saved.
---- Returns a snapshot and whether the file is new, or nil and why not.
-function Workspace:open(path)
+--- Load a file of the project, without a window.
+--- Returns the buffer and whether the file is new, or nil and why not.
+function Workspace:load(path)
   local bufnr, is_new = find_open(path, self._cwd), false
   if not (bufnr and vim.bo[bufnr].buflisted) then -- if listed, you opened it yourself
     local full, why = project.resolve(path, self._buffer, self._cwd)
@@ -113,7 +115,7 @@ function Workspace:open(path)
     local err
     bufnr, err = find_open(full, self._cwd), nil
     if not bufnr then
-      bufnr, err = load(full)
+      bufnr, err = load_buffer(full)
     end
     if not bufnr then
       return nil, err
@@ -121,6 +123,48 @@ function Workspace:open(path)
   end
   if vim.bo[bufnr].buftype ~= "" then
     return nil, path .. " is not a file"
+  end
+  return bufnr, is_new
+end
+
+--- The full path of an existing file of the project, or nil and why not.
+function Workspace:find(path)
+  local bufnr = find_open(path, self._cwd)
+  if bufnr and vim.bo[bufnr].buflisted then
+    return vim.api.nvim_buf_get_name(bufnr)
+  end
+  local full, why = project.resolve(path, self._buffer, self._cwd)
+  if full and why then
+    return nil, path .. " does not exist"
+  end
+  return full, why
+end
+
+--- The folder to search: the project, or `path` in it. Returns nil and why not.
+function Workspace:folder(path)
+  return project.folder(path, self._buffer, self._cwd)
+end
+
+function Workspace:cwd()
+  return self._cwd
+end
+
+--- Snapshot a file the user has gone to, which may then be edited like the first. Returns
+--- nil if it may hold secrets: being in it is not the same as showing it.
+function Workspace:visit(bufnr)
+  if project.is_private(vim.fs.basename(vim.api.nvim_buf_get_name(bufnr))) then
+    return nil
+  end
+  self._may_edit[bufnr] = true
+  return self:snapshot(bufnr)
+end
+
+--- Open a file of the project, so that it may be edited. Nothing is saved.
+--- Returns a snapshot and whether the file is new, or nil and why not.
+function Workspace:open(path)
+  local bufnr, is_new = self:load(path)
+  if not bufnr then
+    return nil, is_new
   end
   if not self._may_edit[bufnr] then
     self._may_edit[bufnr] = true

@@ -1,5 +1,7 @@
---- The tools an agent gets, as MCP definitions. Each `run(workspace, args)` returns
---- text for the agent, or nil and an error it can act on.
+--- The tools an agent gets, as MCP definitions. Each `run(workspace, args, finish)` returns
+--- text for the agent, or nil and an error it can act on. If it returns neither, it calls
+--- finish with them later. Those with `drives` need a workspace that may drive the editor.
+local search = require("tandem.editor.search")
 local workspace = require("tandem.core.workspace")
 
 local function present(version, heading, first, last)
@@ -100,6 +102,192 @@ return {
           or ("(lines removed before line %d)"):format(range.from + 1)
       end
       return table.concat(out, "\n\n")
+    end,
+  },
+  {
+    name = "search_project",
+    description = "Search the project on disk: for text in its files, with `pattern` (a regular expression), or for "
+      .. "files by name, with only `glob`. Skips ignored files. Returns path:line:text, or paths.",
+    inputSchema = {
+      type = "object",
+      properties = {
+        pattern = { type = "string" },
+        glob = { type = "string", description = "Only files that match, such as *.lua or src/**/*.ts" },
+        path = { type = "string", description = "A folder of the project; default: all of it" },
+      },
+    },
+    run = function(ws, args, finish)
+      if type(args.pattern) ~= "string" and type(args.glob) ~= "string" then
+        return nil, "give a pattern, a glob, or both"
+      end
+      local folder, why = ws:folder(args.path)
+      if not folder then
+        return nil, why
+      end
+      -- Short paths start from where the agent works, as they do for the other tools.
+      local prefix = folder ~= vim.uv.fs_realpath(ws:cwd()) and folder .. "/" or ""
+      search(folder, { pattern = args.pattern, glob = args.glob, prefix = prefix }, finish)
+    end,
+  },
+  {
+    name = "look_around",
+    drives = true,
+    description = "See the user's windows, with their numbers, files and the lines on screen, the files that are open, "
+      .. "and their harpoon list if they have one.",
+    inputSchema = { type = "object", properties = vim.empty_dict() },
+    run = function(ws)
+      return ws.drive.look()
+    end,
+  },
+  {
+    name = "show_place",
+    drives = true,
+    description = "Take the user to a file, at the given lines, which are highlighted: exactly those it is about, such as the "
+      .. "function they asked for. Only when they asked for that or agreed "
+      .. "to it. `where` is how they want it: here (in the window they are in), vertical (a split to the right), "
+      .. "horizontal (a split below) or tab. The cursor stays in the chat.",
+    inputSchema = {
+      type = "object",
+      properties = {
+        path = { type = "string" },
+        start_line = { type = "integer", minimum = 1 },
+        end_line = { type = "integer", minimum = 1 },
+        where = { type = "string", enum = { "here", "vertical", "horizontal", "tab" } },
+        window = { type = "integer", description = "Start from this window instead, by its number in look_around" },
+      },
+      required = { "path" },
+    },
+    run = function(ws, args)
+      if type(args.path) ~= "string" or args.path == "" then
+        return nil, "path must be a string"
+      end
+      local bufnr, is_new = ws:load(args.path)
+      if not bufnr then
+        return nil, ("Not shown: %s."):format(is_new)
+      elseif is_new then
+        vim.api.nvim_buf_delete(bufnr, { force = true })
+        return nil, args.path .. " does not exist"
+      end
+      return ws.drive.show(bufnr, {
+        first = tonumber(args.start_line),
+        last = tonumber(args.end_line),
+        where = args.where or "here",
+        window = tonumber(args.window),
+      })
+    end,
+  },
+  {
+    name = "list_places",
+    drives = true,
+    description = "Put several places in the user's quickfix list and open it, for them to step through, such as everywhere "
+      .. "something is used.",
+    inputSchema = {
+      type = "object",
+      properties = {
+        title = { type = "string" },
+        places = {
+          type = "array",
+          minItems = 1,
+          items = {
+            type = "object",
+            properties = {
+              path = { type = "string" },
+              line = { type = "integer", minimum = 1 },
+              text = { type = "string", description = "What is there, in a few words, or the line itself" },
+            },
+            required = { "path", "line", "text" },
+          },
+        },
+      },
+      required = { "title", "places" },
+    },
+    run = function(ws, args)
+      local items, left_out = {}, {}
+      for _, place in ipairs(type(args.places) == "table" and args.places or {}) do
+        local path, why = ws:find(tostring(place.path))
+        if path then
+          items[#items + 1] = { filename = path, lnum = tonumber(place.line) or 1, text = tostring(place.text or "") }
+        else
+          left_out[#left_out + 1] = why
+        end
+      end
+      local notes = #left_out > 0 and "\nLeft out: " .. table.concat(left_out, "; ") or ""
+      if #items == 0 then
+        return nil, "There was nothing to list." .. notes
+      end
+      ws.drive.list(tostring(args.title or "places"), items)
+      return ("Listed %d."):format(#items) .. notes
+    end,
+  },
+  {
+    name = "bookmark",
+    drives = true,
+    description = "Add a file to the user's harpoon list, or remove it. Without a path: the file they are in.",
+    inputSchema = {
+      type = "object",
+      properties = {
+        path = { type = "string" },
+        action = { type = "string", enum = { "add", "remove" } },
+      },
+      required = { "action" },
+    },
+    run = function(ws, args)
+      local bufnr
+      if args.path and args.path ~= "" then
+        local is_new
+        bufnr, is_new = ws:load(args.path)
+        if not bufnr then
+          return nil, is_new
+        end
+      end
+      return ws.drive.bookmark(bufnr, args.action)
+    end,
+  },
+  {
+    name = "close_window",
+    drives = true,
+    description = "Close one of the user's windows, by its number in look_around. The file stays open, and unsaved changes "
+      .. "are kept.",
+    inputSchema = {
+      type = "object",
+      properties = { window = { type = "integer" } },
+      required = { "window" },
+    },
+    run = function(ws, args)
+      return ws.drive.close(tonumber(args.window))
+    end,
+  },
+  {
+    name = "go_back",
+    drives = true,
+    description = "Undo the last show_place that is still in effect: back to where the user was, or the split or tab closed.",
+    inputSchema = { type = "object", properties = vim.empty_dict() },
+    run = function(ws)
+      return ws.drive.back()
+    end,
+  },
+  {
+    name = "propose_command",
+    drives = true,
+    description = "For what no other tool does: suggest one command, which runs only if the user says yes. kind is nvim, for "
+      .. "Ex commands (one per line), or shell, for a command in the project's folder, such as running its tests. They "
+      .. "see the exact command once you have finished, so call this last, say in a sentence what it is for, and stop. "
+      .. "Its output comes with their next message.",
+    inputSchema = {
+      type = "object",
+      properties = {
+        kind = { type = "string", enum = { "nvim", "shell" } },
+        command = { type = "string" },
+      },
+      required = { "kind", "command" },
+    },
+    run = function(ws, args)
+      if args.kind ~= "nvim" and args.kind ~= "shell" then
+        return nil, "kind must be nvim or shell"
+      elseif type(args.command) ~= "string" or vim.trim(args.command) == "" then
+        return nil, "command must be a string"
+      end
+      return ws.drive.propose({ kind = args.kind, text = vim.trim(args.command), cwd = ws:cwd() })
     end,
   },
 }

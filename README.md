@@ -72,10 +72,27 @@ Answers are never saved in your file.
 
 For planning, or thinking something through. The agent changes your buffer only when you
 ask. It is told what you edited since your last message. Each buffer has its own chat,
-until nvim quits.
+until nvim quits. The chat stays open when you go to another file in that window.
 
 In the chat and in the split, the conversation is text you can edit. What you delete or
 rewrite there, the agent forgets. Its changes to your code stay.
+
+#### Finding your way
+
+The chat can also take you around the project. Ask for what you want to see, and say how:
+
+- "where is login implemented?" It tells you, and asks whether to open it.
+- "yes, in a vertical split". Or a horizontal one, a tab, or right here.
+- "show me everywhere it is used" puts the places in the quickfix list.
+- "close that split", "go back".
+- "make sure this file is in harpoon", if you use harpoon.
+
+You stay in the chat meanwhile, and "this file" is the one you were in last.
+
+For anything else it can suggest a command, for Neovim or for the shell: "run the tests",
+"sort these lines". You see exactly what would run. Type `y` and Enter to run it; `n`, or
+any other message, and it does not run. Each command is asked for separately. `Alt+s`
+stops one that is running. The agent gets to see the output.
 
 ### Other files
 
@@ -85,8 +102,9 @@ the one you were in are added to its list.
 
 ## What the agent can do
 
-It can read files and edit buffers. It cannot run commands or write files: you do the
-saving. It can open files of the project for editing, but not `.env` files or anything in
+It can read files and edit buffers. It cannot write files: you do the saving. It cannot run
+commands either, except those you say yes to in the chat. Such a command can do whatever
+you can. It can open files of the project for editing, but not `.env` files or anything in
 `.git`, unless you have them open yourself.
 
 ## The agents
@@ -103,8 +121,8 @@ and `backends.<name>.model`.
 - **opencode** starts with a free model if you have not set one up, and some of those
   [train on what you send](https://opencode.ai/docs/zen#privacy). The project's opencode
   config does not apply.
-- **agy** cannot list folders or search, so point it to files. Your agy settings do not
-  apply.
+- **agy** searches the project with tandem's own search, as its own needs a shell. Your agy
+  settings do not apply.
 
 ## All options
 

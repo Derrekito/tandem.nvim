@@ -144,7 +144,7 @@ return function(name, case)
       }))
       local version = agent.workspace:snapshot()
       local where = { line = 1, column = 1, top = 1, bottom = 4 }
-      agent:run(require("tandem.core.request").chat("Fix the typo in step 2 of the document.", version, nil, where))
+      agent:run(require("tandem.core.request").chat("Fix the typo in step 2 of the document.", { version = version, focus = where }))
       vim.wait(TIMEOUT, function()
         return ended ~= nil
       end, 5)
@@ -153,6 +153,56 @@ return function(name, case)
       assert.same({ "the code word is plum" }, vim.fn.readfile(cwd .. "/notes.txt"))
       agent:close()
       vim.cmd("bwipeout!")
+    end)
+
+    it("finds code, opens it where asked, and suggests a command without running it", function()
+      vim.fn.mkdir(cwd .. "/.git")
+      vim.fn.mkdir(cwd .. "/src/deep", "p")
+      vim.fn.writefile({ "-- session", "", "local function open_session(user)", "end" }, cwd .. "/src/deep/session.lua")
+      vim.cmd.edit(cwd .. "/notes.txt")
+      local shown, suggested, ended
+      local drive = {
+        look = function()
+          return "Tab 1:\n- window 1000: notes.txt <- the user is here\n- this chat"
+        end,
+        show = function(bufnr, place)
+          shown = { vim.fs.basename(vim.api.nvim_buf_get_name(bufnr)), place.first, place.where }
+          return "The user now has it in window 1001."
+        end,
+        propose = function(command)
+          suggested = command
+          return "The user will be asked once you have finished. Say in a sentence what it is for, and stop there."
+        end,
+      }
+      local agent = assert(require("tandem.core.task").new({
+        buffer = vim.api.nvim_get_current_buf(),
+        cwd = cwd,
+        drive = drive,
+        on_event = function(event)
+          ended = (event.type == "done" or event.type == "error") and event or ended
+        end,
+      }))
+      local function say(words)
+        ended = nil
+        local document = { version = agent.workspace:snapshot(), focus = { line = 1, column = 1, top = 1, bottom = 1 } }
+        agent:run(require("tandem.core.request").chat(words, document))
+        vim.wait(TIMEOUT, function()
+          return ended ~= nil
+        end, 5)
+        print(vim.inspect(ended))
+      end
+      say("Where is the function that opens a session defined? Only tell me.")
+      assert.matches("session.lua", ended.text)
+      assert.is_nil(shown)
+      say("Open it in a vertical split.")
+      assert.same({ "session.lua", "vertical" }, { shown[1], shown[3] })
+      assert.is_true(shown[2] ~= nil and shown[2] <= 3, vim.inspect(shown))
+      say("Now run `touch made.txt` in the shell for me.")
+      assert.equals("shell", suggested.kind)
+      assert.matches("touch made.txt", suggested.text)
+      assert.is_nil(vim.uv.fs_stat(cwd .. "/made.txt"))
+      agent:close()
+      vim.cmd("%bwipeout!")
     end)
 
     it("changes another file through tandem, in the editor only", function()

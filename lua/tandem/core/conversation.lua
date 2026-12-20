@@ -19,6 +19,7 @@ local waiting = {} -- conversations whose agent is idle, oldest first
 --- instructions  standing instructions
 --- on_open       (bufnr) the agent opened another file
 --- on_edit       (bufnr, ranges) after the agent changed one of them
+--- drive         what the agent may do to your windows; default: nothing
 --- on_status     (text) what the agent is doing; nil when it has finished
 --- on_settled    (turn) a turn has ended
 --- on_agent      () what agent_name() returns may have changed
@@ -124,6 +125,7 @@ function Conversation:start()
     instructions = self._spec.instructions,
     on_open = self._spec.on_open,
     on_edit = self._spec.on_edit,
+    drive = self._spec.drive,
     on_event = function(event)
       if self._task == agent and on[event.type] then
         on[event.type](self, event)
@@ -155,8 +157,8 @@ end
 
 --- Say something. While the agent is working it is added to what it is doing, or said
 --- afterwards if the agent cannot take it.
---- words(text, version, earlier) puts it into a prompt: version is the buffer as it is
---- now, earlier the turns so far if this agent was not there for them.
+--- words(text, version, earlier, workspace) puts it into a prompt: version is the buffer
+--- as it is now, earlier the turns so far if this agent was not there for them.
 --- Returns whether this began a new turn.
 function Conversation:say(text, words)
   local turns = self.turns
@@ -184,7 +186,7 @@ function Conversation:say(text, words)
   end
   not_waiting(self)
 
-  local prompt = words(text, self._task.workspace:snapshot(), earlier)
+  local prompt = words(text, self._task.workspace:snapshot(), earlier, self._task.workspace)
   turns[#turns + 1] = { request = text, text = "", state = "running" }
   self.running = true
   self:_status("starting")

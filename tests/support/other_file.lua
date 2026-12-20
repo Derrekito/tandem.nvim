@@ -13,7 +13,7 @@ return function(cwd)
   }))
   local where = { line = 1, column = 1, top = 1, bottom = 1 }
   local words = "Add an item 'fig' at the end of the list in names.md. Change nothing else."
-  agent:run(require("tandem.core.request").chat(words, agent.workspace:snapshot(), nil, where))
+  agent:run(require("tandem.core.request").chat(words, { version = agent.workspace:snapshot(), focus = where }))
   vim.wait(120000, function()
     return ended ~= nil
   end, 5)
