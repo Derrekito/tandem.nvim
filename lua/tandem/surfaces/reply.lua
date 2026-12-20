@@ -85,7 +85,14 @@ function M.reveal(win, count)
     local missing = count - (vim.api.nvim_win_get_height(win) - line)
     local by = math.min(missing, scrollable(win, line))
     if by > 0 then
+      local before = vim.fn.winsaveview()
       vim.cmd.normal({ by .. "\5", bang = true }) -- CTRL-E
+      -- Near the end of the buffer a big 'scrolloff' makes that move the cursor too.
+      local after = vim.fn.winsaveview()
+      if after.lnum ~= before.lnum then
+        before.topline, before.topfill, before.skipcol = after.topline, after.topfill, after.skipcol
+        vim.fn.winrestview(before)
+      end
     end
   end)
 end

@@ -549,6 +549,30 @@ describe("compose", function()
     assert.is_nil(view():find("more lines"))
   end)
 
+  it("leaves the cursor where it is near the end of a file", function()
+    lua("vim.o.lines = 30; vim.o.columns = 80")
+    lua("vim.api.nvim_buf_set_lines(file, 0, -1, false, vim.split(('line\\n'):rep(119) .. 'line', '\\n'))")
+    for _, scrolloff in ipairs({ 0, 5, 999 }) do
+      lua("vim.o.scrolloff = ...", scrolloff)
+      for _, line in ipairs({ 120, 118, 110 }) do
+        keys(line .. "G03l")
+        ask("x" .. (" word"):rep(60))
+        wait_view(line .. ":│ answer")
+        wait_view("Enter step in")
+        lua("vim.cmd.redraw()")
+        local where = ("line %d, scrolloff %d"):format(line, scrolloff)
+        assert.same({ line, 3 }, lua("return vim.api.nvim_win_get_cursor(0)"), where)
+        local below = lua("return vim.api.nvim_win_get_height(0) - vim.fn.winline()")
+        assert.is_true(below >= 6, where .. ": the answer is off screen")
+        keys("<CR>")
+        wait("vim.bo.filetype == 'tandem_reply'")
+        keys(":q<CR>")
+        wait("vim.api.nvim_get_current_buf() == file and view() == ''")
+        assert.same({ line, 3 }, lua("return vim.api.nvim_win_get_cursor(0)"), where .. ", after stepping in")
+      end
+    end
+  end)
+
   it("keeps a thread on lines it added above, and after undo", function()
     ask('edit [{"start_line":3,"end_line":3,"text":"@cached\\ndef top(orders, n):"}]')
     wait_view("did it")
