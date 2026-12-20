@@ -1,8 +1,9 @@
 --- Ask about, or for a change to, the code at the cursor, also while writing it.
 ---
---- Each request starts a thread that stays with its code: the answer appears below
---- it, and asking again on those lines continues the conversation. It can also be
---- opened in a split, and lives for as long as either place shows it.
+--- Each request starts a thread that stays with its code: the latest answer appears
+--- below it, and asking again on those lines continues the conversation. All of it is in
+--- a buffer that can be opened in a split. A thread lives for as long as either place
+--- shows it.
 local conversation = require("tandem.core.conversation")
 local request = require("tandem.core.request")
 local anchor = require("tandem.surfaces.anchor")
@@ -30,6 +31,7 @@ You are working inside the user's Neovim, on the code at their cursor.
 - Your final message is shown in a narrow column under the code. Answer first, briefly, in Markdown without headings. Put code in fenced blocks and always label the fence with the language, such as ```make, ```ini or ```bash; use ```text for anything else. After a change, one or two sentences are enough; if any part of the request was not done, say which and why.]]
 
 -- thread = { anchor, conversation, split, input, hidden }
+-- split: the whole conversation, in a window or not.
 -- input: where you type below the split, once you have asked for it.
 -- hidden: only its split shows it.
 local threads = {}
@@ -126,7 +128,7 @@ local function draw_below(thread)
   end
   turn.drawn = turn.text
   local lines = reply.virt_lines(bufnr, select(2, thread.anchor:lines()), turn, reply_hint() .. "Enter step in")
-  thread.anchor:below(lines)
+  thread.anchor:below(#lines > 0 and lines or nil)
   local win = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_get_buf(win) == bufnr then
     if thread_at(bufnr, vim.api.nvim_win_get_cursor(win)[1]) == thread then
@@ -143,7 +145,8 @@ local function draw(thread, shown)
   draw_below(thread)
 end
 
-local function open_split(thread)
+--- Give it the buffer with the whole conversation, if it has none.
+local function ensure_split(thread)
   if not (thread.split and thread.split:valid()) then
     local name = vim.fs.basename(vim.api.nvim_buf_get_name(thread.anchor.bufnr))
     thread.split = split.new(name, function(turns)
@@ -157,6 +160,10 @@ local function open_split(thread)
     end)
     draw(thread)
   end
+end
+
+local function open_split(thread)
+  ensure_split(thread)
   thread.split:open((compose_key and key_name(compose_key) .. " reply · " or "") .. "what you delete here, the agent forgets")
 end
 
@@ -212,7 +219,8 @@ local function submit(thread, text)
       selected = thread.anchor.selected,
     }, earlier)
   end)
-  if is_new and thread.split then
+  ensure_split(thread)
+  if is_new then
     draw(thread)
     thread.split:to_latest()
   end

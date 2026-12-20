@@ -3,8 +3,9 @@
 Neovim is the interface to a coding agent, with the code as the main surface. The agent
 loop, models, sessions and logins stay in the harness: the agent program it drives.
 
-There are two surfaces. **compose** is the box at the cursor, with the answer below the
-code. **chat** is docked below the buffer.
+There are two surfaces. **compose** is the box at the cursor, with the latest answer
+below the code and the whole conversation in a buffer that is hidden until you open it.
+**chat** is docked below the buffer.
 
 ## Layers
 

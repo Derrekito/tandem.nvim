@@ -18,14 +18,14 @@ Delete or rewrite what was said above the input, and the agent forgets it
 
 ## On an answered line @ai
 n: <M-i>          → Reply {map:Tandem: ask or change code here}
-n: <CR>           → Step into the answer
+n: <CR>           → Step into the answer; the whole conversation is above it
 
 ## Inside an answer @ai
 y                 → Copy as usual
 c                 → Copy the whole code block
 s                 → Open the conversation in a split (<M-c>: and type there)
 <Esc>             → Leave; the answer stays
-:q                → Remove the answer
+:q                → Remove the answer, and its conversation unless a split shows it
 
 ## In the split @ai
 n/v/i: <M-c>      → Type below it; again to hide that {map:Tandem: chat about this buffer}

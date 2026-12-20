@@ -1,4 +1,4 @@
---- Shows a conversation. The latest exchange sits under its code as virtual text, which
+--- Shows a conversation. The latest answer sits under its code as virtual text, which
 --- the cursor passes by. Stepping in puts a real window exactly over it, holding the
 --- whole conversation, to move around in and copy from.
 --- A turn is { request, text, state }, state being "running", "done", "stopped" or "error".
@@ -48,19 +48,16 @@ local function answer_lines(turn, width)
   return render.markdown(turn.text, width, turn.state == "error" and "TandemError" or "TandemReply")
 end
 
---- Virtual lines for `turn`, to go below `line`; nil if the conversation is empty. nvim cannot scroll through virtual
---- lines, so a long answer is cut to what fits; `hints` says how to see the rest.
+--- Virtual lines for the answer in `turn`, to go below `line`. nvim cannot scroll through
+--- virtual lines, so a long one is cut to what fits; `hints` says how to see the rest.
 function M.virt_lines(bufnr, line, turn, hints)
-  turn = turn or { request = "", text = "", state = "done" }
   local width, height = room(bufnr, line)
   local out = {}
   local function add(laid_out)
     out[#out + 1] = vim.list_extend({ BORDER }, render.virtual(laid_out, width))
   end
-  vim.tbl_map(add, request_lines(turn, width))
-
   local lines = answer_lines(turn, width)
-  local fits = math.max(height - #out - 2, 3)
+  local fits = math.max(height - 2, 3)
   local hidden = #lines - fits
   -- While it is being written the end is the interesting part.
   local skip = turn.state == "running" and math.max(hidden, 0) or 0
@@ -120,7 +117,8 @@ local function copy_code(win, lines)
   vim.notify(("copied %d line%s of code"):format(count, count == 1 and "" or "s"))
 end
 
---- Step into the conversation shown below `line` of `bufnr`, in the current window.
+--- Step into the answer shown below `line` of `bufnr`, in the current window. What was said
+--- before it is above.
 --- opts.reply     keys that leave and call opts.on_reply
 --- opts.hint      what to say about them
 --- opts.on_split  called after leaving with s
@@ -136,8 +134,8 @@ function M.enter(bufnr, line, turns, opts)
     if i > 1 then
       lines[#lines + 1] = { chunks = { { "", "TandemReply" } }, pad = 0 }
     end
-    latest = #lines + 1
     vim.list_extend(lines, request_lines(turn, width))
+    latest = #lines + 1
     vim.list_extend(lines, answer_lines(turn, width))
   end
   -- As tall as what it covers, so nothing moves.

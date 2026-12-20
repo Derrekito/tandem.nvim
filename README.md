@@ -49,14 +49,21 @@ change, then Enter.
 
 ### Answers
 
+Only the latest answer is shown below the code; a reply replaces it. The whole
+conversation, your questions included, is kept in a buffer. To go back to it, or to go on
+there, press Enter on the answered line and then `s` for the conversation in a split, or
+`Alt+c` for the split with a place to type below it.
+
 On an answered line, press Enter to step into the answer. In there:
 
 | Key | Does |
 |---|---|
 | `c` | Copy the whole code block |
+| `k` | Go up, to your question and what was said before |
 | `s` | Open the conversation in a split |
+| `Alt+c` | The same, with a place to type below it |
 | Esc | Leave; the answer stays |
-| `:q` | Remove the answer |
+| `:q` | Remove the answer, and the conversation unless a split shows it |
 
 Answers are never saved in your file.
 

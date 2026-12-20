@@ -174,7 +174,7 @@ describe("compose", function()
   it("shows the answer under the code, not in the message area", function()
     ask("why")
     wait_view("Enter step in")
-    assert.equals("3:│ why\n3:│ answer 1 to: why\n3:╰ Ctrl-g reply · Enter step in", view())
+    assert.equals("3:│ answer 1 to: why\n3:╰ Ctrl-g reply · Enter step in", view())
     assert.equals("", view("spinner"))
     assert.same({}, lua("return notes"))
     assert.equals("", lua("return vim.fn.execute('messages')"))
@@ -208,6 +208,53 @@ describe("compose", function()
     )
     ask("third")
     wait_view("answer 3 to: third")
+  end)
+
+  it("shows only the latest answer, and keeps everything said in a buffer", function()
+    local function kept()
+      return lua([[
+        for _, b in ipairs(vim.api.nvim_list_bufs()) do
+          if vim.api.nvim_buf_get_name(b):match("^tandem://") then
+            return vim.api.nvim_buf_get_lines(b, 0, -1, false)
+          end
+        end
+      ]])
+    end
+    ask("first")
+    wait_view("Enter step in")
+    assert.same({ "### You", "", "first", "", "### Agent", "", "answer 1 to: first" }, kept())
+    ask("hold")
+    wait_view("thinking", "spinner")
+    wait("not view():find('answer', 1, true)", "the old answer is still there")
+    assert.equals("hold", kept()[11])
+    assert.equals("answer 1 to: first", kept()[7])
+    ask("second") -- goes to the agent at once
+    wait_view("Enter step in")
+    assert.equals("3:│ steered: second\n3:╰ Ctrl-g reply · Enter step in", view())
+    assert.same({
+      "### You", "", "first", "", "### Agent", "", "answer 1 to: first", "",
+      "### You", "", "hold", "second", "", "### Agent", "", "steered: second",
+    }, kept())
+    assert.equals(1, lua("return #vim.api.nvim_list_wins()"))
+    keys("<CR>")
+    wait("vim.bo.filetype == 'tandem_reply'")
+    assert.equals("steered: second", lua("return vim.api.nvim_get_current_line()"))
+    keys("k")
+    wait("vim.api.nvim_get_current_line() == 'second'")
+    keys("<C-t>") -- go on in the chat
+    wait("vim.bo.filetype == 'tandem_input' and vim.api.nvim_get_mode().mode == 'i'")
+    keys("third<CR>")
+    wait_view("answer 3 to: third")
+    assert.equals("answer 1 to: first", kept()[7])
+    assert.equals("answer 3 to: third", kept()[#kept()])
+    keys("<Esc><Esc>:q<CR>") -- closing it leaves the answer where it was
+    wait("#vim.api.nvim_list_wins() == 1 and vim.api.nvim_get_current_buf() == file")
+    assert.matches("answer 3 to: third", view())
+    keys("<CR>")
+    wait("vim.bo.filetype == 'tandem_reply'")
+    keys(":q<CR>")
+    wait("view() == ''")
+    assert.equals(vim.NIL, kept())
   end)
 
   it("adds to a request that is still running", function()
@@ -327,23 +374,22 @@ describe("compose", function()
     local before = screen()
     assert.same({
       "def top(orders, n",
-      "│ how",
       "│ Use this:",
       "│",
       "│   local x = 1",
       "│         return x",
       "│ • one two",
-    }, vim.list_slice(before, 3, 9))
+    }, vim.list_slice(before, 3, 8))
 
     keys("j") -- moving on passes it by
     wait("vim.api.nvim_win_get_cursor(0)[1] == 4")
     keys("k<CR>")
     wait("vim.bo.filetype == 'tandem_reply'")
     local inside = screen()
-    assert.same(vim.list_slice(before, 1, 9), vim.list_slice(inside, 1, 9))
-    assert.matches("^╰ c copy code", inside[10])
+    assert.same(vim.list_slice(before, 1, 8), vim.list_slice(inside, 1, 8))
+    assert.matches("^╰ c copy code", inside[9])
 
-    local word, code, prose = unpack(lua("return { vim.fn.screenattr(7, 5), vim.fn.screenattr(7, 50), vim.fn.screenattr(4, 50) }"))
+    local word, code, prose = unpack(lua("return { vim.fn.screenattr(6, 5), vim.fn.screenattr(6, 50), vim.fn.screenattr(4, 50) }"))
     assert.are_not.equal(word, code, "code has no colour")
     assert.are_not.equal(code, prose, "code has no background")
 
@@ -362,7 +408,7 @@ describe("compose", function()
     keys("c")
     wait("vim.fn.getreg('+') == 'local x = 1\\n\\treturn x\\n'", "code not on the clipboard")
     lua("vim.o.clipboard = ''")
-    keys("jyy")
+    keys("yy")
     wait("vim.fn.getreg('\"') == 'Use this:\\n'", "line not copied")
     keys("<Esc>")
     wait("vim.api.nvim_get_current_buf() == file")
