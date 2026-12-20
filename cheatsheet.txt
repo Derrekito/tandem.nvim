@@ -1,0 +1,38 @@
+# tandem.nvim: ask about, or change, the code at the cursor
+
+## In your code @ai
+n/v/i: <M-i>      → Ask, or say what to change, here or about the selection {map:Tandem: ask or change code here}
+n/v/i: <M-s>      → Stop requests in this buffer {map:Tandem: stop}
+n/v/i: <M-m>      → Choose the model {map:Tandem: choose model}
+n/v/i: <M-h>      → Choose the harness: pi, grok, opencode, agy, claude {map:Tandem: choose harness}
+n/v/i: <M-f>      → Go to a file the agent opened, and back {map:Tandem: files the agent opened}
+n: u              → Undo the agent's change, in one step (each file has its own)
+
+## Chat below the buffer @ai @plan
+n/v/i: <M-c>      → Open the chat, or go to it; from the chat, hide it {map:Tandem: chat about this buffer}
+<CR>              → Send, also while it is still answering
+<C-j>             → New line
+<Esc><Esc>        → Back to the document
+n: u              → In the document: undo what the last message changed
+Delete or rewrite what was said above the input, and the agent forgets it
+
+## On an answered line @ai
+n: <M-i>          → Reply {map:Tandem: ask or change code here}
+n: <CR>           → Step into the answer
+
+## Inside an answer @ai
+y                 → Copy as usual
+c                 → Copy the whole code block
+s                 → Open the conversation in a split (<M-c>: and type there)
+<Esc>             → Leave; the answer stays
+:q                → Remove the answer
+
+## In the split @ai
+n/v/i: <M-c>      → Type below it; again to hide that {map:Tandem: chat about this buffer}
+n: <M-i>          → Reply {map:Tandem: ask or change code here}
+Whatever you delete or rewrite there is what the agent remembers
+
+## In the box @ai
+<CR>              → Send
+<C-j>             → New line
+<Esc><Esc>        → Close

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Checks what is staged: Lua and shell syntax. Enable once per clone: make hooks
+# Skip once: git commit --no-verify
+set -uo pipefail
+PATH="$PATH:$HOME/.local/share/nvim/mason/bin" # for shellcheck
+
+# core.hooksPath of this repository replaces a global one, so run that first, if any.
+global=$(git config --global --type=path core.hooksPath 2>/dev/null)
+if [[ -n $global && -x $global/pre-commit ]]; then
+  "$global/pre-commit" "$@" || exit $?
+fi
+
+if command -v luajit >/dev/null; then
+  lua_check() { luajit -bl - >/dev/null; }
+else # nvim is there in any case
+  lua_check() { nvim --clean --headless -l <(echo 'local _, e = loadstring(io.read("*a")); if e then io.stderr:write(e, "\n") os.exit(1) end'); }
+fi
+
+failed=0
+check() { # name, then the command that reads the staged text
+  local file=$1 output
+  shift
+  if ! output=$(git show ":$file" | "$@" 2>&1); then
+    printf 'pre-commit: %s\n%s\n' "$file" "$output" >&2
+    failed=1
+  fi
+}
+
+while IFS= read -r -d '' file; do
+  case $file in
+    *.lua) check "$file" lua_check ;;
+    *.sh | .githooks/*)
+      check "$file" bash -n
+      if command -v shellcheck >/dev/null; then
+        check "$file" shellcheck --severity=warning -
+      fi
+      ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+exit "$failed"

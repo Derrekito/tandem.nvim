@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Runs the tests, on the files as they are now. Enable once per clone: make hooks
+# Skip once: git push --no-verify
+set -uo pipefail
+
+# One line per ref: local name, local commit, remote name, remote commit.
+pushes=0
+while read -r _ commit _; do
+  [[ $commit =~ ^0+$ ]] || pushes=1 # zeros: deleting a branch
+done
+((pushes)) || exit 0
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+# shellcheck disable=SC2046 # a list of names; tests that use git must not act on this repository
+unset $(git rev-parse --local-env-vars)
+if ! output=$(make test </dev/null 2>&1); then
+  printf '%s\n' "$output" | grep -vE 'Success.*\|\|' | tail -60 >&2
+  echo 'pre-push: the tests fail, so nothing was pushed' >&2
+  exit 1
+fi
