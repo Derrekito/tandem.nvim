@@ -8,6 +8,8 @@ It drives the agent programs you already use, each with its own login:
 [Pi](https://pi.dev), [Claude Code](https://code.claude.com), [Grok](https://x.ai/cli),
 [opencode](https://opencode.ai) and [Antigravity's `agy`](https://antigravity.google).
 
+Watch the [demo](https://www.youtube.com/watch?v=lgxz02PWSwg).
+
 ## Install
 
 You need Neovim 0.12+, and at least one of those programs installed and logged in. With
