@@ -81,7 +81,7 @@ describe("drive", function()
   end
 
   before_each(function()
-    root = vim.uv.fs_realpath(vim.fn.fnamemodify(vim.fn.tempname(), ":h")) .. "/drive" .. vim.uv.hrtime()
+    root = vim.uv.fs_realpath(vim.fn.fnamemodify(vim.fn.tempname(), ":h")) .. ("/drive%d"):format(vim.uv.hrtime())
     vim.fn.mkdir(root .. "/.git", "p")
     local numbered = {}
     for i = 1, 60 do
